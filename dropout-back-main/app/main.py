@@ -57,15 +57,29 @@ app = FastAPI(
 )
 
 # Configure CORS with comprehensive settings
+CORS_ORIGINS = settings.CORS_ORIGINS
+# Ensure both 127.0.0.1 and localhost are always included for local dev
+if "http://localhost:3000" not in CORS_ORIGINS:
+    CORS_ORIGINS.append("http://localhost:3000")
+if "http://127.0.0.1:3000" not in CORS_ORIGINS:
+    CORS_ORIGINS.append("http://127.0.0.1:3000")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
     allow_origin_regex=r"https://(dropout-front-.*\.vercel\.app|.*\.netlify\.app)",
     expose_headers=["Access-Control-Allow-Origin", "Access-Control-Allow-Credentials"]
 )
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    print(f"Incoming request: {request.method} {request.url}")
+    response = await call_next(request)
+    print(f"Response status: {response.status_code}")
+    return response
 
 # Include routers
 app.include_router(auth.router)
@@ -93,11 +107,20 @@ async def root():
 
 @app.get("/api/health")
 async def health_check():
+    from app.database import db
+    db_status = "connected" if db.client and db.database is not None else "disconnected"
+    
     return {
-        "status": "healthy",
-        "database": "connected",
-        "ml_model": ml_service.get_model_info()["status"]
+        "status": "healthy" if db_status == "connected" else "degraded",
+        "database": db_status,
+        "ml_model": ml_service.get_model_info()["status"],
+        "environment": "development" if os.getenv("DEBUG", "True") == "True" else "production"
     }
+
+print("\n" + "="*50)
+print("  STUDENT DROPOUT PREDICTION BACKEND READY")
+print(f"  API: http://127.0.0.1:8000/api")
+print("="*50 + "\n")
 
 # Serve frontend build folder in production - MUST BE LAST
 FRONTEND_BUILD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..", "dropout-front-main", "build")

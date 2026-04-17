@@ -49,13 +49,14 @@ export const isDomainAuthorized = () => {
     process.env.REACT_APP_VERCEL_URL || ''
   ];
   
-  // Check for Vercel domain patterns
-  const isVercelDomain = currentDomain.includes('vercel.app') || 
+  // Check for production domain patterns
+  const isProdDomain = currentDomain.includes('vercel.app') || 
+                        currentDomain.includes('netlify.app') ||
                         currentDomain.includes('dropout-front');
   
   return authorizedDomains.some(domain => 
     currentDomain === domain || currentDomain.includes(domain)
-  ) || isVercelDomain;
+  ) || isProdDomain;
 };
 
 // Helper function for better error messages

@@ -24,8 +24,11 @@ export const GamificationProvider = ({ children }) => {
   const [timeLeft, setTimeLeft] = useState(0); // in seconds
 
   // Fetch unified student data
+  const isSyncing = React.useRef(false);
   const refreshStudentData = useCallback(async () => {
+    if (isSyncing.current) return;
     try {
+      isSyncing.current = true;
       setLoading(true);
       console.log('GamificationContext: Syncing student data...');
       const response = await studentAPI.getMyUnifiedData();
@@ -43,6 +46,7 @@ export const GamificationProvider = ({ children }) => {
       setError('Failed to load progress data. Please refresh.');
     } finally {
       setLoading(false);
+      isSyncing.current = false;
     }
   }, []);
 
@@ -101,7 +105,7 @@ export const GamificationProvider = ({ children }) => {
       setActiveQuest(session);
       setTimeLeft(duration * 60);
       localStorage.setItem('active_quest_session', JSON.stringify(session));
-      
+
       showNotification([`Started Quest: ${title} ⏱`]);
     } catch (err) {
       console.error('Error starting quest timer:', err);
@@ -114,11 +118,11 @@ export const GamificationProvider = ({ children }) => {
     try {
       const studentId = studentData?.student_id;
       const elapsedMinutes = (Date.now() - activeQuest.startTime) / (1000 * 60);
-      
+
       const response = await questAPI.endSession(
-        studentId, 
-        activeQuest.id, 
-        elapsedMinutes, 
+        studentId,
+        activeQuest.id,
+        elapsedMinutes,
         isCompleted
       );
 
@@ -139,7 +143,7 @@ export const GamificationProvider = ({ children }) => {
   // Show a notification popup
   const showNotification = useCallback((messages) => {
     if (!messages || messages.length === 0) return;
-    
+
     const newNotifications = messages.map(msg => ({
       id: Math.random().toString(36).substr(2, 9),
       message: msg
@@ -201,7 +205,7 @@ export const GamificationProvider = ({ children }) => {
       stopQuestTimer
     }}>
       {children}
-      
+
       {/* Real-time Notifications Overlay */}
       <Box sx={{
         position: 'fixed',
@@ -223,11 +227,11 @@ export const GamificationProvider = ({ children }) => {
                 setTimeout(() => handleCloseNotification(n.id), 5000);
               }}
             >
-              <Alert 
-                severity="success" 
+              <Alert
+                severity="success"
                 variant="filled"
                 onClose={() => handleCloseNotification(n.id)}
-                sx={{ 
+                sx={{
                   boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
                   background: 'linear-gradient(135deg, #6200ea 0%, #03dac6 100%)',
                   color: 'white',

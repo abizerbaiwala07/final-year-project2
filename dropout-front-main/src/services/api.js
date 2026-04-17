@@ -35,26 +35,49 @@ api.interceptors.request.use(
   }
 );
 
-// Response interceptor
+// Response interceptor with retry logic
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    console.error('API Error Details:', {
-      message: error.message,
-      code: error.code,
-      response: error.response?.data,
-      status: error.response?.status,
-      url: error.config?.url,
-      method: error.config?.method
-    });
+  async (error) => {
+    const config = error.config;
     
-    // Handle CORS errors specifically
-    if (error.message === 'Network Error') {
-      console.error('This appears to be a CORS or network connectivity issue.');
-      console.error('Please ensure the backend is running and CORS is properly configured.');
+    // If config does not exist or retry option is not set, reject
+    if (!config || !config.retry) config.retry = 0;
+    
+    // Max retries = 3
+    if (config.retry >= 3) {
+      console.error('API Error Details:', {
+        message: error.message,
+        code: error.code,
+        response: error.response?.data,
+        status: error.response?.status,
+        url: error.config?.url,
+        method: error.config?.method
+      });
+      
+      if (error.message === 'Network Error') {
+        console.error('CRITICAL: API Connection Refused or CORS issue!');
+        console.error('1. Check if backend is running on http://127.0.0.1:8000');
+        console.error('2. Ensure CORS is allowing http://localhost:3000');
+        console.error('3. Try opening http://127.0.0.1:8000/api in your browser.');
+      }
+      
+      return Promise.reject(error);
     }
     
-    return Promise.reject(error);
+    // Increase the retry count
+    config.retry += 1;
+    
+    // Create new promise to handle exponential backoff
+    const backoff = new Promise((resolve) => {
+      setTimeout(() => {
+        resolve();
+      }, config.retry * 1000); // 1s, 2s, 3s
+    });
+    
+    // Return the promise in which recalls axios to retry the request
+    console.warn(`Retrying request (${config.retry}/3):`, config.url);
+    return backoff.then(() => api(config));
   }
 );
 
